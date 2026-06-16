@@ -1,0 +1,77 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { AlertCircle } from 'lucide-react';
+import { Button } from '@/components/common/Button';
+import { Card } from '@/components/common/Card';
+import { Input } from '@/components/common/Input';
+import { authService } from '@/features/auth/services/authService';
+import { useAuthStore } from '@/store/authStore';
+import { otpSchema, type OtpForm } from '@/utils/validators';
+import { ROUTES } from '@/constants/routes';
+
+export default function OtpPage() {
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
+  const pendingUserId = useAuthStore((s) => s.pendingUserId);
+  const setSession = useAuthStore((s) => s.setSession);
+
+  const { register, handleSubmit, formState: { errors } } = useForm<OtpForm>({
+    resolver: zodResolver(otpSchema),
+    defaultValues: { otp: '123456' },
+  });
+
+  const onSubmit = async (data: OtpForm) => {
+    if (!pendingUserId) {
+      navigate(ROUTES.auth.login);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const session = await authService.verifyOtp(pendingUserId, data.otp);
+      setSession(session.token, session.user);
+      navigate(ROUTES.home);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Invalid OTP');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-black px-4 py-8">
+      <div className="w-full max-w-md space-y-6">
+        <div className="text-center">
+          <h1 className="text-2xl font-bold text-white">Verify OTP</h1>
+          <p className="mt-1 text-sm text-slate-400">Enter the 6-digit code sent to your phone</p>
+        </div>
+
+        <Card>
+          {error && (
+            <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-3 text-sm text-red-300">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <Input
+              label="One-Time Password"
+              placeholder="123456"
+              maxLength={6}
+              error={errors.otp?.message}
+              {...register('otp')}
+            />
+            <p className="text-xs text-slate-500">Demo OTP: 123456</p>
+            <Button type="submit" className="w-full" loading={loading}>
+              Verify & Continue
+            </Button>
+          </form>
+        </Card>
+      </div>
+    </div>
+  );
+}
